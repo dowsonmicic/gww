@@ -1,0 +1,166 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "常见问题管理",
+    "description": "关于栏目下的常见问题，复用 content_record，kind=faq；管理修改接口需要管理员会话及 CSRF。",
+    "version": "1.0.0"
+  },
+  "servers": [{ "url": "http://localhost:8083", "description": "本地后端" }],
+  "tags": [{ "name": "FAQ", "description": "常见问题" }],
+  "paths": {
+    "/api/admin/content/faq": {
+      "get": {
+        "tags": ["FAQ"], "summary": "管理问题分页列表", "operationId": "listFaq",
+        "security": [{ "AdminSession": [] }],
+        "parameters": [
+          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 10000, "default": 1 } },
+          { "name": "size", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 } }
+        ],
+        "responses": {
+          "200": { "$ref": "#/components/responses/ListSuccess" },
+          "400": { "description": "分页参数错误" },
+          "401": { "description": "未登录" },
+          "403": { "description": "非管理员" }
+        }
+      },
+      "post": {
+        "tags": ["FAQ"], "summary": "新增常见问题", "operationId": "createFaq",
+        "security": [{ "AdminSession": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/Csrf" }],
+        "requestBody": { "$ref": "#/components/requestBodies/Faq" },
+        "responses": {
+          "200": { "$ref": "#/components/responses/ItemSuccess" },
+          "400": { "description": "问题、回答、长度或状态校验失败" },
+          "401": { "description": "未登录" },
+          "403": { "description": "权限或 CSRF 校验失败" }
+        }
+      }
+    },
+    "/api/admin/content/faq/{id}": {
+      "parameters": [{ "$ref": "#/components/parameters/Id" }],
+      "put": {
+        "tags": ["FAQ"], "summary": "完整更新常见问题", "operationId": "updateFaq",
+        "security": [{ "AdminSession": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/Csrf" }],
+        "requestBody": { "$ref": "#/components/requestBodies/Faq" },
+        "responses": {
+          "200": { "$ref": "#/components/responses/ItemSuccess" },
+          "400": { "description": "输入校验失败" },
+          "401": { "description": "未登录" },
+          "403": { "description": "权限或 CSRF 校验失败" },
+          "404": { "description": "问题不存在" }
+        }
+      },
+      "delete": {
+        "tags": ["FAQ"], "summary": "删除常见问题", "operationId": "deleteFaq",
+        "security": [{ "AdminSession": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/Csrf" }],
+        "responses": {
+          "200": {
+            "description": "删除成功，data=null",
+            "content": { "application/json": { "schema": {
+              "type": "object",
+              "properties": {
+                "code": { "type": "integer", "example": 0 },
+                "msg": { "type": "string" },
+                "data": { "type": "object", "nullable": true, "example": null }
+              }
+            } } }
+          },
+          "401": { "description": "未登录" },
+          "403": { "description": "权限或 CSRF 校验失败" },
+          "404": { "description": "问题不存在" }
+        }
+      }
+    },
+    "/api/public/content/faq": {
+      "get": {
+        "tags": ["FAQ"], "summary": "全部已发布问题，按更新时间倒序", "operationId": "publishedFaq",
+        "responses": { "200": { "$ref": "#/components/responses/ListSuccess" } }
+      }
+    },
+    "/api/public/content/faq/{id}": {
+      "get": {
+        "tags": ["FAQ"], "summary": "已发布问题详情", "operationId": "detailFaq",
+        "parameters": [{ "$ref": "#/components/parameters/Id" }],
+        "responses": {
+          "200": { "$ref": "#/components/responses/ItemSuccess" },
+          "404": { "description": "不存在、草稿或已归档" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "AdminSession": { "type": "apiKey", "in": "cookie", "name": "GWWSESSION" }
+    },
+    "parameters": {
+      "Id": { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+      "Csrf": {
+        "name": "X-CSRF-TOKEN", "in": "header", "required": true,
+        "description": "先获取 /api/auth/csrf，以返回的 headerName/token 为准，携带同一会话 Cookie。",
+        "schema": { "type": "string" }
+      }
+    },
+    "requestBodies": {
+      "Faq": {
+        "required": true,
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FaqRequest" } } }
+      }
+    },
+    "responses": {
+      "ItemSuccess": {
+        "description": "成功",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ResultFaq" } } }
+      },
+      "ListSuccess": {
+        "description": "成功，data 为数组，不包含 total",
+        "content": { "application/json": { "schema": {
+          "type": "object", "properties": {
+            "code": { "type": "integer", "example": 0 },
+            "msg": { "type": "string" },
+            "data": { "type": "array", "items": { "$ref": "#/components/schemas/FaqVo" } }
+          }
+        } } }
+      }
+    },
+    "schemas": {
+      "FaqRequest": {
+        "type": "object", "required": ["name", "description", "status"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 120, "description": "中文问题，不能为纯空白", "example": "可以申请样品吗？" },
+          "nameEn": { "type": "string", "maxLength": 180, "description": "英文问题，选填" },
+          "description": { "type": "string", "minLength": 1, "maxLength": 20000, "description": "中文回答，纯文本，不能为纯空白", "example": "请联系我们说明材料型号及用途。" },
+          "descriptionEn": { "type": "string", "maxLength": 20000, "description": "英文回答，选填" },
+          "status": { "type": "string", "enum": ["DRAFT", "PUBLISHED", "ARCHIVED"] }
+        }
+      },
+      "FaqVo": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "kind": { "type": "string", "enum": ["faq"] },
+          "name": { "type": "string" },
+          "nameEn": { "type": "string" },
+          "description": { "type": "string" },
+          "descriptionEn": { "type": "string" },
+          "status": { "type": "string", "enum": ["DRAFT", "PUBLISHED", "ARCHIVED"] },
+          "category": { "type": "string" },
+          "brand": { "type": "string" },
+          "imageId": { "type": "string", "nullable": true },
+          "imageUrl": { "type": "string", "nullable": true },
+          "sections": { "type": "array", "nullable": true, "items": { "type": "object" } },
+          "detailMarkdown": { "type": "string", "nullable": true }
+        }
+      },
+      "ResultFaq": {
+        "type": "object",
+        "properties": {
+          "code": { "type": "integer", "example": 0 },
+          "msg": { "type": "string" },
+          "data": { "$ref": "#/components/schemas/FaqVo" }
+        }
+      }
+    }
+  }
+}

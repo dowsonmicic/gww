@@ -6,6 +6,9 @@ export const sections = [
   "articles",
   "brands",
   "contact",
+  "faq",
+  "privacy",
+  "terms",
 ] as const;
 
 export const text = {
@@ -14,7 +17,7 @@ export const text = {
     tagline: "SPECIALTY MATERIALS",
     nav: [
       "首页",
-      "关于我们",
+      "关于",
       "产品中心",
       "行业资讯",
       "品牌展示",
@@ -29,7 +32,7 @@ export const text = {
     featuredSub: "由你提供的产品图片构建的展示目录，技术规格将在确认后补充。",
     all: "全部",
     detail: "查看详情",
-    brand: "品牌",
+    brand: "品类",
     category: "材料类别",
     model: "产品型号",
     search: "搜索型号、品牌或关键词",
@@ -37,17 +40,19 @@ export const text = {
     reset: "清除筛选",
     companyTitle: "以材料为起点，以应用为方向",
     companyText:
-      "这里将展示企业介绍、材料供应能力与服务理念。当前为一期展示网站，企业名称、联系方式和技术资料待确认，不构成供货或代理承诺。",
-    advantages: ["清晰的产品目录", "面向应用的沟通", "多语言内容展示"],
+      "广州粤湘通新材料有限公司成立于 2026 年，注册于广州市南沙区，注册资本 300 万元，是一家专注于高分子材料与塑胶原料进出口贸易的综合服务商。公司依托华南地区产业集群与港口区位优势，开展工程塑料、通用塑胶原料、合成树脂及相关新材料的全球供应业务，具备货物进出口与进出口代理经营资质，致力于为东南亚、中东等地区的制造、加工客户提供稳定的原料采购解决方案。",
+    advantages: ["品类覆盖", "贸易配套", "合规支持"],
     advantageText: [
-      "按型号快速找到材料信息。",
-      "从工艺与使用场景开始交流。",
-      "为跨地区业务提供一致的浏览体验。",
+      "主营通用塑胶原料（PP、HDPE、LDPE、ABS 等）、工程塑料（PC、POM、PA、PBT 等）及相关改性材料，可匹配注塑、挤出、吹塑等多种加工场景需求。",
+      "支持 20GP/40GP 整柜及拼箱出货，可承接 FOB、CIF 等多种贸易条款，配套提供报关、物流跟踪、单证制作等全链条进出口服务。",
+      "对应供货牌号可提供 COA、SDS、RoHS、REACH 相关合规文件，保障下游清关与品质核验需求。",
     ] as const,
+    servicePhilosophy:
+      "我们坚持「品控为先、高效响应、透明交付」的服务原则，依托稳定的上游供应链资源，为客户提供匹配的原料选型建议与灵活的供货方案。不夸大合作身份、不做无依据承诺，以实际交付能力与合规单证为基础，建立长期可信的贸易合作关系。",
     brandsTitle: "材料品牌展示",
     brandsNote:
       "品牌图片由用户提供，仅用于页面展示，不代表本企业拥有代理、合作或认证授权。",
-    note: "一期展示版 · 企业信息与技术数据待确认",
+    note: "品控为先 | 高效响应 | 透明交付",
     sample: "展示样例",
     read: "阅读文章",
     news: "行业与企业资讯",
@@ -79,6 +84,12 @@ export const text = {
     slide: "轮播图",
     menu: "切换导航",
     top: "返回顶部",
+    aboutUs: "关于我们",
+    faq: "常见问题",
+    faqEmpty: "暂无常见问题",
+    copyright: "版权所有 © {year} 粤湘通新材料。保留所有权利",
+    privacy: "隐私政策",
+    terms: "服务条款",
   },
   en: {
     name: "Materials Showcase",
@@ -102,7 +113,7 @@ export const text = {
       "A showcase using your supplied product images. Verified specifications will be added later.",
     all: "All",
     detail: "View details",
-    brand: "Brand",
+    brand: "resin type",
     category: "Material type",
     model: "Product grade",
     search: "Search grades, brands or keywords",
@@ -110,21 +121,19 @@ export const text = {
     reset: "Clear filters",
     companyTitle: "Materials first. Applications in focus.",
     companyText:
-      "This section will introduce the company, its supply capabilities and service approach. This is a demonstration website; company details and technical information are pending verification, not a supply or agency commitment.",
-    advantages: [
-      "A clear product catalog",
-      "Application-led conversations",
-      "Multilingual content display",
-    ],
+      "Guangzhou Yuexiangtong New Materials Co., Ltd. was founded in 2026 and registered in Nansha District, Guangzhou, with a registered capital of RMB 3 million. We are a comprehensive service provider specializing in the import and export trade of polymer materials and plastic raw materials. Leveraging the industrial clusters and port advantages of South China, we supply engineering plastics, commodity plastic resins, synthetic resins and related new materials globally. We hold qualifications for goods import/export and import/export agency, and are committed to providing stable raw material procurement solutions for manufacturing and processing customers in Southeast Asia, the Middle East and other regions.",
+    advantages: ["Product coverage", "Trade support", "Compliance support"],
     advantageText: [
-      "Find material information by grade.",
-      "Start with processing and application needs.",
-      "A consistent experience across markets.",
+      "We mainly supply commodity plastic resins (PP, HDPE, LDPE, ABS, etc.), engineering plastics (PC, POM, PA, PBT, etc.) and related modified materials, matching injection molding, extrusion, blow molding and other processing scenarios.",
+      "We support 20GP/40GP full-container and LCL shipments, offer FOB, CIF and other trade terms, and provide full-chain import/export services including customs declaration, logistics tracking and document preparation.",
+      "COA, SDS, RoHS and REACH compliance documents can be provided for supplied grades to support downstream customs clearance and quality verification.",
     ],
+    servicePhilosophy:
+      "We uphold the principles of \"quality control first, efficient response, transparent delivery.\" Backed by stable upstream supply chain resources, we provide customers with suitable material selection advice and flexible supply solutions. We do not exaggerate partnership status or make unfounded commitments; we build long-term, trusted trade relationships based on actual delivery capability and compliant documentation.",
     brandsTitle: "Material brand showcase",
     brandsNote:
       "The supplied brand image is for display only. It does not imply agency, partnership or certification.",
-    note: "Demonstration · Company details and technical data pending",
+    note: "Quality control first | efficient response | transparent delivery",
     sample: "Demo content",
     read: "Read article",
     news: "Industry and company updates",
@@ -158,6 +167,12 @@ export const text = {
     slide: "Slide",
     menu: "Toggle navigation",
     top: "Back to top",
+    aboutUs: "About us",
+    faq: "FAQ",
+    faqEmpty: "No frequently asked questions yet",
+    copyright: "© {year} Yuexiangtong New Materials. All rights reserved.",
+    privacy: "Privacy Policy",
+    terms: "Terms of Service",
   },
 };
 

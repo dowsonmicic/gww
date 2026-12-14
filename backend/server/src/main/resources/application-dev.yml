@@ -9,9 +9,6 @@ springdoc:
 knife4j:
   enable: true
 spring:
-  config:
-    # 从backend工作目录启动时读取本地配置；也兼容在server目录启动。
-    import: optional:file:./.env[.properties],optional:file:../.env[.properties]
   datasource:
     hikari:
       maximum-pool-size: 5

@@ -4,8 +4,15 @@
 location ^~ /media/ {
     alias __VERIFIED_PUBLIC_MEDIA_ROOT__/;
     autoindex off;
+    # 允许 Nginx 直接发送静态文件，不走后端
+    sendfile on;
+    tcp_nopush on;
+    # 安全头
     add_header X-Content-Type-Options nosniff always;
-    # Allow only approved media extensions; never expose scripts or arbitrary uploads.
+    # 静态媒体资源缓存 7 天（图片变更不频繁）
+    expires 7d;
+    add_header Cache-Control "public, max-age=604800" always;
+    # 允许 only approved media extensions; never expose scripts or arbitrary uploads.
     if ($uri !~* "\.(jpg|jpeg|png|webp|mp4|pdf)$") {
         return 403;
     }

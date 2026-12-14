@@ -1,8 +1,11 @@
 server:
+  # 通过 Nginx 反代时，根据 X-Forwarded-Proto 自动判断是否 HTTPS
+  # HTTPS 访问时 session cookie 自动加 Secure 标志，HTTP 时不加（兼容 IP 调试）
+  forward-headers-strategy: native
   servlet:
     session:
       cookie:
-        secure: true
+        same-site: lax
 springdoc:
   api-docs:
     enabled: false

@@ -1,6 +1,7 @@
 package com.gww.website.media.service;
 
 import com.gww.website.common.exception.BusinessException;
+import com.gww.website.content.mapper.ContentMapper;
 import com.gww.website.media.config.MediaProperties;
 import com.gww.website.media.entity.MediaRecord;
 import com.gww.website.media.mapper.MediaMapper;
@@ -20,11 +21,14 @@ public class MediaService {
   private final MediaMapper mapper;
   private final LocalMediaStore store;
   private final MediaProperties properties;
+  private final ContentMapper contentMapper;
 
-  public MediaService(MediaMapper mapper, LocalMediaStore store, MediaProperties properties) {
+  public MediaService(MediaMapper mapper, LocalMediaStore store, MediaProperties properties,
+      ContentMapper contentMapper) {
     this.mapper = mapper;
     this.store = store;
     this.properties = properties;
+    this.contentMapper = contentMapper;
   }
 
   public List<MediaVo> list() {
@@ -86,6 +90,33 @@ public class MediaService {
       log.info("媒体公开发布 id={}", id);
     }
     return vo(row);
+  }
+
+  /**
+   * 删除孤儿媒体：检查该媒体是否被 content_record 引用，无引用则删除数据库记录和物理文件。
+   * 用于替换轮播图/产品图后自动清理旧图，避免磁盘空间泄漏。
+   *
+   * @param id 媒体ID，为 null 时直接返回
+   */
+  public void deleteIfOrphan(String id) {
+    if (id == null) return;
+    MediaRecord row = mapper.find(id);
+    if (row == null) return;
+    // 仍被内容引用则不删除
+    if (contentMapper.mediaReferences(id) > 0) {
+      log.debug("媒体仍被引用，不删除 id={}", id);
+      return;
+    }
+    // 先删数据库记录
+    mapper.delete(id);
+    // 再删物理文件（公开副本和私有副本都删）
+    try {
+      store.remove(row.getObjectKey(), true);
+      store.remove(row.getObjectKey(), false);
+      log.info("孤儿媒体已清理 id={} key={}", id, row.getObjectKey());
+    } catch (IOException ex) {
+      log.warn("孤儿媒体文件清理失败 id={} key={}", id, row.getObjectKey(), ex);
+    }
   }
 
   private MediaVo vo(MediaRecord row) {

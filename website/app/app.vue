@@ -13,6 +13,16 @@ const locale = computed<Locale>(() =>
 );
 const t = computed(() => text[locale.value]);
 const menuOpen = ref(false);
+const aboutOpen = ref(false);
+const aboutActive = computed(() => /^\/(?:zh|en)\/(?:about|faq)\/?$/.test(route.path));
+function closeAbout(event: FocusEvent) {
+  if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null))
+    aboutOpen.value = false;
+}
+function hoverAbout(event: PointerEvent, open: boolean) {
+  // 触屏只通过点击切换，避免模拟 hover 导致第一次点击立即收起。
+  if (event.pointerType === "mouse") aboutOpen.value = open;
+}
 // 记住手动选择的语言一年，供根路径跳转使用；此Cookie不是登录凭证。
 const preferred = useCookie<string>("site-locale", {
   sameSite: "lax",
@@ -37,6 +47,7 @@ watch(
   () => route.path,
   () => {
     menuOpen.value = false;
+    aboutOpen.value = false;
   },
 );
 useHead(() => ({
@@ -71,7 +82,20 @@ useHead(() => ({
   <div v-else>
     <div class="top-strip">
       <div class="container">
-        <span></span><span>{{ t.tagline }}</span>
+        <span class="top-strip-tagline">
+          <span aria-hidden="true" class="top-strip-icon">◉</span>
+          {{ locale === "en" ? "High-end engineering plastics and resin supplier" : "高端工程塑料与树脂供应商" }}
+        </span>
+        <span class="top-strip-contact">
+          <a v-if="site.contactEmail" :href="`mailto:${site.contactEmail}`" class="top-strip-link">
+            <span aria-hidden="true" class="top-strip-icon">✉</span>
+            {{ site.contactEmail }}
+          </a>
+          <a v-if="site.contactPhone" :href="`tel:${site.contactPhone}`" class="top-strip-link">
+            <span aria-hidden="true" class="top-strip-icon">☏</span>
+            {{ site.contactPhone }}
+          </a>
+        </span>
       </div>
     </div>
     <header class="site-header">
@@ -85,8 +109,21 @@ useHead(() => ({
           ☰
         </button>
         <nav id="main-nav" :class="{ open: menuOpen }" :aria-label="locale === 'zh' ? '主导航' : 'Main navigation'">
-          <NuxtLink v-for="(path, i) in links" :key="path" :to="`/${locale}${path ? '/' + path : ''}`">{{ t.nav[i] }}
-          </NuxtLink>
+          <template v-for="(path, i) in links" :key="path">
+            <div v-if="path === 'about'" class="about-navigation" :class="{ open: aboutOpen }"
+              @pointerenter="hoverAbout($event, true)" @pointerleave="hoverAbout($event, false)"
+              @focusout="closeAbout" @keydown.esc="aboutOpen = false">
+              <button type="button" class="about-navigation-toggle" :class="{ active: aboutActive }"
+                aria-controls="about-submenu" :aria-expanded="aboutOpen" @click="aboutOpen = !aboutOpen">
+                {{ t.nav[i] }} <span aria-hidden="true" class="about-arrow"></span>
+              </button>
+              <div v-show="aboutOpen" id="about-submenu" class="about-submenu">
+                <NuxtLink :to="`/${locale}/about`">{{ t.aboutUs }}</NuxtLink>
+                <NuxtLink :to="`/${locale}/faq`">{{ t.faq }}</NuxtLink>
+              </div>
+            </div>
+            <NuxtLink v-else :to="`/${locale}${path ? '/' + path : ''}`">{{ t.nav[i] }}</NuxtLink>
+          </template>
         </nav>
         <NuxtLink class="language" :to="switchLink" @click="preferred = locale === 'zh' ? 'en' : 'zh'">{{ locale ===
           "zh" ? "English" : "中文" }}
@@ -106,7 +143,8 @@ useHead(() => ({
         </div>
         <div>
           <h3>{{ t.nav[1] }}</h3>
-          <NuxtLink :to="`/${locale}/products`">{{ t.nav[1] }}</NuxtLink>
+          <NuxtLink :to="`/${locale}/about`">{{ t.aboutUs }}</NuxtLink>
+          <NuxtLink :to="`/${locale}/faq`">{{ t.faq }}</NuxtLink>
           <!-- <NuxtLink :to="`/${locale}/brands`">{{ t.nav[3] }}</NuxtLink> -->
         </div>
         <div>
@@ -122,12 +160,12 @@ useHead(() => ({
         </div>
       </div>
       <div class="container footer-bottom">
-        <span>© {{ new Date().getFullYear() }} {{ company }}</span>
-        <!-- <span>{{
-          locale === "zh"
-            ? "展示网站"
-            : "Demonstration website"
-        }}</span> -->
+        <span>{{ t.copyright.replace("{year}", String(new Date().getFullYear())) }}</span>
+        <span class="footer-legal">
+          <NuxtLink :to="`/${locale}/privacy`">{{ t.privacy }}</NuxtLink>
+          <span class="footer-divider">|</span>
+          <NuxtLink :to="`/${locale}/terms`">{{ t.terms }}</NuxtLink>
+        </span>
       </div>
     </footer>
     <a v-if="site.supportUrl" class="floating-contact" :href="site.supportUrl" target="_blank"

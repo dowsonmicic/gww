@@ -22,4 +22,7 @@ public interface MediaMapper {
 
   @Update("UPDATE media_record SET published=TRUE WHERE id=#{id}")
   void publish(String id);
+
+  @Delete("DELETE FROM media_record WHERE id=#{id}")
+  int delete(String id);
 }

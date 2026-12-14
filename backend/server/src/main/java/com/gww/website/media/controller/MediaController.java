@@ -40,7 +40,7 @@ public class MediaController {
   }
 
   @GetMapping("/api/admin/media/{id}/file")
-  @Operation(summary = "管理员下载私有媒体")
+  @Operation(summary = "管理员下载媒体（已发布从公开目录读，未发布从私有目录读）")
   public ResponseEntity<Resource> file(@PathVariable String id) throws IOException {
     var row = service.required(id);
     return ResponseEntity.ok()
@@ -53,7 +53,7 @@ public class MediaController {
                 .filename(row.getOriginalName(), java.nio.charset.StandardCharsets.UTF_8)
                 .build()
                 .toString())
-        .body(new FileSystemResource(store.file(row.getObjectKey(), false)));
+        .body(new FileSystemResource(store.file(row.getObjectKey(), row.isPublished())));
   }
 
   /** 本地联调公开图片；只读已发布目录，私有资源及PDF/视频仍走既有策略。 */

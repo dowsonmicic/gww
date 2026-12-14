@@ -18,7 +18,9 @@ public record ContentVo(
     String descriptionEn,
     String imageId,
     String imageUrl,
-    java.util.List<SectionItem> sections)
+    java.util.List<SectionItem> sections,
+    @Schema(description = "各语言共用的 Markdown 详情；为空时使用旧 sections")
+    String detailMarkdown)
     implements java.io.Serializable {
 
   public record SectionItem(String title, String titleEn, String body, String bodyEn) {}

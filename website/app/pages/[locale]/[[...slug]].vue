@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { text, locales, resolvePath, type Locale } from "~/data/catalog";
+import { privacyPolicy, privacyPolicyEn, termsOfService, termsOfServiceEn } from "~/data/legal";
 import type { ContentRow } from "~/composables/useJavaApi";
 // 动态目录[locale]会匹配任意字符串，这里只接受已启用语言。
 definePageMeta({
@@ -12,7 +13,21 @@ const media = await useSiteMedia();
 const partnersUrl = computed(
   () => media.value.find((m) => m.id === "partners")?.url ?? "/images/brands/brands.webp",
 );
+// 首页"关于公司"板块图、关于我们页图，后台可配置，未上传时使用兜底静态图
+const aboutHomeImageUrl = computed(
+  () => media.value.find((m) => m.id === "about-home")?.url ?? "/images/lb/block_3.webp",
+);
+const aboutPageImageUrl = computed(
+  () => media.value.find((m) => m.id === "about-page")?.url ?? "/images/lb/block_2.webp",
+);
 const locale = computed(() => route.params.locale as Locale);
+// 法务文档按语言选择
+const currentPrivacy = computed(() =>
+  locale.value === "en" ? privacyPolicyEn : privacyPolicy,
+);
+const currentTerms = computed(() =>
+  locale.value === "en" ? termsOfServiceEn : termsOfService,
+);
 const siteCompany = computed(() =>
   locale.value === "en"
     ? site.value.companyNameEn || t.value.name
@@ -50,9 +65,10 @@ const products = computed(() =>
     model: (locale.value === "en" ? row.nameEn : row.name) || "",
     category: row.category,
     brand: row.brand,
-    image: row.imageId ? `/api/public/media/${row.imageId}/image` : "",
+    image: row.imageUrl || "",
     description: locale.value === "en" ? row.descriptionEn : row.description,
     sections: row.sections,
+    detailMarkdown: row.detailMarkdown || "",
   })),
 );
 const articles = computed(() =>
@@ -96,6 +112,19 @@ watch(view, (value) => {
   if (!value) showError({ statusCode: 404, statusMessage: "Page not found" });
 });
 
+// 仅进入常见问题栏目时读取数据；SSR 输出已发布问题，切换页面重新读取。
+const { data: faqResult, error: faqError } = await useAsyncData(
+  () => route.fullPath + "_faq",
+  () => view.value?.type === "faq"
+    ? $fetch<{ data: ContentRow[] }>("/api/public/content/faq")
+    : Promise.resolve(null),
+);
+if (faqError.value)
+  throw createError({ statusCode: 503, statusMessage: "FAQ service unavailable" });
+watch(faqError, (error) => {
+  if (error) showError({ statusCode: 503, statusMessage: "FAQ service unavailable" });
+});
+
 // ========== 产品筛选 ==========
 const query = ref("");
 const category = ref("");
@@ -123,9 +152,24 @@ watch([query, category, brand], () => {
 });
 
 // ========== 当前详情对象 ==========
-const product = computed(() =>
-  products.value.find((p) => p.id === view.value?.id),
+// Markdown 仅在产品详情路由请求；SSR 直接输出，首页和目录不下载全部正文。
+const { data: productDetailResult, error: productDetailError } = await useAsyncData(
+  () => route.fullPath + "_product_detail",
+  () => view.value?.type === "product"
+    ? $fetch<{ data: ContentRow }>(`/api/public/content/products/${encodeURIComponent(view.value.id!)}`)
+    : Promise.resolve(null),
 );
+if (productDetailError.value)
+  throw createError({ statusCode: 503, statusMessage: "Content service unavailable" });
+const product = computed(() => {
+  const summary = products.value.find((p) => p.id === view.value?.id);
+  if (!summary) return undefined;
+  const detail = productDetailResult.value?.data;
+  return {
+    ...summary,
+    detailMarkdown: detail?.id === summary.id ? detail.detailMarkdown || "" : "",
+  };
+});
 const article = computed(() =>
   articles.value.find((a) => a.id === view.value?.id),
 );
@@ -152,10 +196,13 @@ const title = computed(() => {
   if (v.type === "home") return siteCompany.value;
   const names: Record<string, string> = {
     about: locale.value === "en" ? "About GWW" : "关于 GWW",
+    faq: t.value.faq,
     products: locale.value === "en" ? "Plastic Materials Catalog" : "塑料原料产品中心",
     articles: locale.value === "en" ? "Industry News & Knowledge" : "行业资讯与知识",
     brands: locale.value === "en" ? "Our Partner Brands" : "代理品牌",
     contact: locale.value === "en" ? "Contact GWW for Material Quotes" : "联系 GWW 获取报价",
+    privacy: locale.value === "en" ? "Privacy Policy" : "隐私政策",
+    terms: locale.value === "en" ? "Terms of Service" : "服务条款",
   };
   return `${names[v.type] || ""} | ${siteCompany.value}`;
 });
@@ -193,6 +240,9 @@ const pageDescription = computed(() => {
     about: locale.value === "en"
       ? "About GWW — a specialty plastics import and distribution company connecting global brands with customers in Asia and beyond."
       : "关于 GWW — 专注塑料原料进口分销的专业公司，连接全球品牌与亚洲客户。",
+    faq: locale.value === "en"
+      ? "Frequently asked questions about materials, samples, quotations and trade services."
+      : "材料选型、样品申请、报价及贸易服务的常见问题。",
     products: locale.value === "en"
       ? "Browse GWW's catalog of specialty plastic materials: TPV thermoplastic vulcanizates, TPU elastomers, PP polypropylene, PE polyethylene and more."
       : "浏览 GWW 塑料原料产品目录：TPV 热塑性硫化橡胶、TPU 弹性体、PP 聚丙烯、PE 聚乙烯等。",
@@ -205,6 +255,12 @@ const pageDescription = computed(() => {
     contact: locale.value === "en"
       ? "Contact GWW for plastic material pricing, product inquiries, and sample requests."
       : "联系 GWW 获取塑料原料报价、产品咨询和样品申请。",
+    privacy: locale.value === "en"
+      ? "Privacy Policy — how Yuexiangtong New Materials collects, uses and protects business partner information."
+      : "隐私政策 — 粤湘通新材料如何收集、使用和保护业务合作伙伴的信息。",
+    terms: locale.value === "en"
+      ? "Terms of Service — governing the use of the Yuexiangtong New Materials website and services."
+      : "服务条款 — 使用粤湘通新材料网站及服务的相关约定。",
   };
   return descs[v.type] || t.value.intro;
 });
@@ -248,11 +304,14 @@ const titleDisplay = computed(() => {
   if (v.type === "article") return article.value?.title || "";
   const names: Record<string, string> = {
     home: t.value.nav[0],
-    about: t.value.nav[1],
+    about: t.value.aboutUs,
+    faq: t.value.faq,
     products: t.value.nav[2],
     articles: t.value.nav[3],
     brands: locale.value === "zh" ? "品牌展示" : "Brands",
     contact: locale.value === "zh" ? "联系我们" : "Contact",
+    privacy: locale.value === "zh" ? "隐私政策" : "Privacy Policy",
+    terms: locale.value === "zh" ? "服务条款" : "Terms of Service",
   };
   return names[v.type] || "";
 });
@@ -384,7 +443,7 @@ function reset() {
       </section>
       <section class="section container about-panel">
         <div class="about-visual">
-          <img src="/images/lb/block_3.webp" :alt="t.companyTitle" loading="lazy" /><span>SPECIALTY<br />MATERIALS</span>
+          <img :src="aboutHomeImageUrl" :alt="t.companyTitle" loading="lazy" /><span>SPECIALTY<br />MATERIALS</span>
         </div>
         <div>
           <p class="eyebrow">ABOUT THE COMPANY</p>
@@ -396,7 +455,7 @@ function reset() {
       <section class="advantages">
         <div class="container advantage-grid">
           <div v-for="(item, i) in t.advantages" :key="item">
-            <span class="number">0{{ i + 1 }}</span>
+            <!-- <span class="number">0{{ i + 1 }}</span> -->
             <h3>{{ item }}</h3>
             <p>{{ t.advantageText[i] }}</p>
           </div>
@@ -409,7 +468,14 @@ function reset() {
       <section v-if="view.type !== 'contact'" class="page-banner">
         <div class="container">
           <div class="breadcrumb">
-            <NuxtLink :to="`/${locale}`">{{ t.nav[0] }}</NuxtLink><span>/</span><span>{{ titleDisplay }}</span>
+            <NuxtLink :to="`/${locale}`">{{ t.nav[0] }}</NuxtLink><span>/</span>
+            <template v-if="view.type === 'product'">
+              <NuxtLink :to="`/${locale}/products`">{{ t.nav[2] }}</NuxtLink><span>/</span>
+            </template>
+            <template v-else-if="view.type === 'article'">
+              <NuxtLink :to="`/${locale}/articles`">{{ t.nav[3] }}</NuxtLink><span>/</span>
+            </template>
+            <span>{{ titleDisplay }}</span>
           </div>
           <p class="eyebrow">SPECIALTY MATERIALS</p>
           <h1>{{ titleDisplay }}</h1>
@@ -423,10 +489,12 @@ function reset() {
           <div class="filter-group" role="group" :aria-label="t.category">
             <h3>{{ t.category }}</h3>
             <div class="filter-options">
-              <button type="button" :class="{ active: category === '' }" :aria-pressed="category === ''" @click="category = ''">
+              <button type="button" :class="{ active: category === '' }" :aria-pressed="category === ''"
+                @click="category = ''">
                 {{ t.all }}
               </button>
-              <button v-for="value in categories" :key="value" type="button" :class="{ active: category === value }" :aria-pressed="category === value" @click="category = value">
+              <button v-for="value in categories" :key="value" type="button" :class="{ active: category === value }"
+                :aria-pressed="category === value" @click="category = value">
                 {{ value }}
               </button>
             </div>
@@ -437,7 +505,8 @@ function reset() {
               <button type="button" :class="{ active: brand === '' }" :aria-pressed="brand === ''" @click="brand = ''">
                 {{ t.all }}
               </button>
-              <button v-for="value in brands" :key="value" type="button" :class="{ active: brand === value }" :aria-pressed="brand === value" @click="brand = value">
+              <button v-for="value in brands" :key="value" type="button" :class="{ active: brand === value }"
+                :aria-pressed="brand === value" @click="brand = value">
                 {{ value }}
               </button>
             </div>
@@ -447,7 +516,8 @@ function reset() {
         </aside>
         <div>
           <div class="search-row">
-            <label class="sr-only" for="search">{{ t.search }}</label><input id="search" v-model="query" type="search" :placeholder="t.search" /><span>{{ filtered.length }} {{ t.results }}</span>
+            <label class="sr-only" for="search">{{ t.search }}</label><input id="search" v-model="query" type="search"
+              :placeholder="t.search" /><span>{{ filtered.length }} {{ t.results }}</span>
           </div>
           <div v-if="pageProducts.length" class="product-grid catalog-grid">
             <ProductCard v-for="item in pageProducts" :key="item.id" :product="item" :locale="locale" />
@@ -458,7 +528,8 @@ function reset() {
           </div>
           <nav v-if="pageCount > 1" class="pagination" :aria-label="locale === 'zh' ? '产品分页' : 'Product pagination'">
             <button :disabled="page === 1" @click="page--">
-              {{ t.previous }}</button><button v-for="i in pageCount" :key="i" :class="{ active: page === i }" :aria-current="page === i ? 'page' : undefined" @click="page = i">
+              {{ t.previous }}</button><button v-for="i in pageCount" :key="i" :class="{ active: page === i }"
+              :aria-current="page === i ? 'page' : undefined" @click="page = i">
               {{ i }}</button><button :disabled="page === pageCount" @click="page++">
               {{ t.next }}
             </button>
@@ -491,7 +562,8 @@ function reset() {
           </div>
         </div>
         <div class="detail-sections">
-          <template v-if="product.sections && product.sections.length">
+          <DetailMarkdown v-if="product.detailMarkdown.trim()" :source="product.detailMarkdown" />
+          <template v-else-if="product.sections && product.sections.length">
             <div v-for="(sec, idx) in product.sections" :key="idx" class="detail-section">
               <h2>{{ locale === "zh" ? sec.title : sec.titleEn }}</h2>
               <p>{{ locale === "zh" ? sec.body : sec.bodyEn }}</p>
@@ -532,7 +604,8 @@ function reset() {
               <p>{{ locale === "zh" ? sec.body : sec.bodyEn }}</p>
             </div>
           </div>
-          <NuxtLink class="button" :to="`/${locale}/articles`">{{ locale === "zh" ? "返回列表" : "Back to articles" }} ←</NuxtLink>
+          <NuxtLink class="button" :to="`/${locale}/articles`">{{ locale === "zh" ? "返回列表" : "Back to articles" }} ←
+          </NuxtLink>
         </article>
       </section>
 
@@ -540,21 +613,27 @@ function reset() {
       <section v-else-if="view.type === 'about'" class="section container">
         <div class="about-panel">
           <div class="about-visual">
-            <img src="/images/lb/block_2.webp" :alt="t.companyTitle" /><span>MATERIALS<br />& APPLICATIONS</span>
+            <img :src="aboutPageImageUrl" :alt="t.companyTitle" /><span>MATERIALS<br />& APPLICATIONS</span>
           </div>
           <div>
             <p class="eyebrow">OUR APPROACH</p>
             <h2>{{ t.companyTitle }}</h2>
-            <p class="prose muted">{{ companyIntro }}</p>
+            <p class="prose muted about-intro">{{ companyIntro }}</p>
           </div>
         </div>
-        <div class="article-grid section">
-          <div v-for="(item, i) in t.advantages" :key="item" class="article-card">
-            <span class="number">0{{ i + 1 }}</span>
-            <h3>{{ item }}</h3>
-            <p>{{ t.advantageText[i] }}</p>
-          </div>
+        <div class="about-body">
+          <p v-for="(item, i) in t.advantages" :key="item" class="prose">
+            <strong>{{ item }}：</strong>{{ t.advantageText[i] }}
+          </p>
+          <p class="prose">
+            <strong>{{ locale === "en" ? "Service philosophy" : "服务理念" }}：</strong>{{ t.servicePhilosophy }}
+          </p>
         </div>
+      </section>
+
+      <!-- ========== 常见问题页 ========== -->
+      <section v-else-if="view.type === 'faq'" class="section container">
+        <FaqList :locale="locale" :rows="faqResult?.data || []" />
       </section>
 
       <!-- ========== 品牌页 ========== -->
@@ -563,6 +642,34 @@ function reset() {
         <img class="brands-image" :src="partnersUrl" :alt="t.brandsTitle" width="1100" height="340" loading="lazy" />
         <p class="notice">{{ t.brandsNote }}</p>
         <NuxtLink class="button" :to="`/${locale}/products`">{{ t.browse }} ↗</NuxtLink>
+      </section>
+
+      <!-- ========== 隐私政策页 ========== -->
+      <section v-else-if="view.type === 'privacy'" class="section container legal-page">
+        <h1>{{ currentPrivacy.title }}</h1>
+        <p class="muted legal-updated">{{ currentPrivacy.updated }}</p>
+        <p class="prose">{{ currentPrivacy.intro }}</p>
+        <div v-for="sec in currentPrivacy.sections" :key="sec.heading" class="legal-section">
+          <h2>{{ sec.heading }}</h2>
+          <p v-for="(p, i) in sec.paragraphs" :key="i" class="prose">{{ p }}</p>
+          <ul v-if="sec.items?.length">
+            <li v-for="(item, i) in sec.items" :key="i">{{ item }}</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ========== 服务条款页 ========== -->
+      <section v-else-if="view.type === 'terms'" class="section container legal-page">
+        <h1>{{ currentTerms.title }}</h1>
+        <p class="muted legal-updated">{{ currentTerms.updated }}</p>
+        <p class="prose">{{ currentTerms.intro }}</p>
+        <div v-for="sec in currentTerms.sections" :key="sec.heading" class="legal-section">
+          <h2>{{ sec.heading }}</h2>
+          <p v-for="(p, i) in sec.paragraphs" :key="i" class="prose">{{ p }}</p>
+          <ul v-if="sec.items?.length">
+            <li v-for="(item, i) in sec.items" :key="i">{{ item }}</li>
+          </ul>
+        </div>
       </section>
 
       <!-- ========== 联系页 ========== -->

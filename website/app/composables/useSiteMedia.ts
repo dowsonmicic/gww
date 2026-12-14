@@ -25,6 +25,8 @@ export async function useSiteMedia() {
         { id: "carousel-2", name: "轮播图 2", group: "carousel", imageId: null, url: "/images/lb/block_2.webp" },
         { id: "carousel-3", name: "轮播图 3", group: "carousel", imageId: null, url: "/images/lb/block_3.webp" },
         { id: "partners",   name: "合作商标",  group: "partners",  imageId: null, url: "/images/brands/brands.webp" },
+        { id: "about-home", name: "首页关于图", group: "about",    imageId: null, url: "/images/lb/block_3.webp" },
+        { id: "about-page", name: "关于我们页图", group: "about",  imageId: null, url: "/images/lb/block_2.webp" },
       ],
   );
 }

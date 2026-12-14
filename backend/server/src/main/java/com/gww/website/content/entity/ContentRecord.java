@@ -19,4 +19,6 @@ public class ContentRecord {
   private String imageId;
   /** JSON 字符串，MyBatis 直接读写；Jackson 在接口层处理 ↔ List 互转。 */
   private String sections;
+  /** 各语言共用的 Markdown 详情正文，不保存上传文件路径。 */
+  private String detailMarkdown;
 }

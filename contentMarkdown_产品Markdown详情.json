@@ -1,0 +1,256 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "gww 产品 Markdown 详情",
+    "description": "产品详情各语言共用一份 Markdown，上传读取后通过原内容接口保存。本文档描述产品相关操作。",
+    "version": "1.0.0"
+  },
+  "servers": [
+    { "url": "http://localhost:8083", "description": "本地后端" }
+  ],
+  "tags": [
+    { "name": "ContentMarkdown", "description": "Markdown 导入与产品保存读取" }
+  ],
+  "paths": {
+    "/api/admin/content/markdown/import": {
+      "post": {
+        "tags": ["ContentMarkdown"],
+        "summary": "读取 UTF-8 Markdown 文件，返回正文供编辑，不直接保存",
+        "operationId": "importMarkdown",
+        "security": [{ "SessionCookie": [], "CsrfToken": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["file"],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "UTF-8 .md 文件，最多800000字节，正文最多200000个UTF-16字符单位，支持BOM"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "读取成功，未保存数据库或磁盘文件",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ResultMarkdownImport" } }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "413": { "description": "文件超过800000字节或超过服务器上传限制" },
+          "500": { "description": "文件读取失败" }
+        }
+      }
+    },
+    "/api/admin/content/{kind}": {
+      "parameters": [{ "$ref": "#/components/parameters/Kind" }],
+      "get": {
+        "tags": ["ContentMarkdown"],
+        "summary": "管理产品列表，包含完整 Markdown 正文",
+        "operationId": "listContentMarkdown",
+        "security": [{ "SessionCookie": [] }],
+        "parameters": [
+          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 10000, "default": 1 } },
+          { "name": "size", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 } }
+        ],
+        "responses": {
+          "200": { "$ref": "#/components/responses/ContentList" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      },
+      "post": {
+        "tags": ["ContentMarkdown"],
+        "summary": "新建产品，支持 Markdown 详情",
+        "operationId": "createContentMarkdown",
+        "security": [{ "SessionCookie": [], "CsrfToken": [] }],
+        "requestBody": { "$ref": "#/components/requestBodies/Content" },
+        "responses": {
+          "200": { "$ref": "#/components/responses/Content" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/api/admin/content/{kind}/{id}": {
+      "parameters": [
+        { "$ref": "#/components/parameters/Kind" },
+        { "$ref": "#/components/parameters/Id" }
+      ],
+      "put": {
+        "tags": ["ContentMarkdown"],
+        "summary": "修改产品，省略 Markdown 字段保留原值，空字符串清除",
+        "operationId": "updateContentMarkdown",
+        "security": [{ "SessionCookie": [], "CsrfToken": [] }],
+        "requestBody": { "$ref": "#/components/requestBodies/Content" },
+        "responses": {
+          "200": { "$ref": "#/components/responses/Content" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "description": "产品不存在" }
+        }
+      }
+    },
+    "/api/public/content/{kind}": {
+      "parameters": [{ "$ref": "#/components/parameters/Kind" }],
+      "get": {
+        "tags": ["ContentMarkdown"],
+        "summary": "已发布产品列表，不携带 Markdown 正文，最多100条",
+        "operationId": "publishedContentMarkdown",
+        "responses": {
+          "200": { "$ref": "#/components/responses/ContentList" },
+          "400": { "$ref": "#/components/responses/BadRequest" }
+        }
+      }
+    },
+    "/api/public/content/{kind}/{id}": {
+      "parameters": [
+        { "$ref": "#/components/parameters/Kind" },
+        { "$ref": "#/components/parameters/Id" }
+      ],
+      "get": {
+        "tags": ["ContentMarkdown"],
+        "summary": "已发布产品详情，包含各语言共用的 Markdown 正文",
+        "operationId": "detailContentMarkdown",
+        "responses": {
+          "200": { "$ref": "#/components/responses/Content" },
+          "404": { "description": "产品不存在、未发布或已归档" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "SessionCookie": { "type": "apiKey", "in": "cookie", "name": "GWWSESSION" },
+      "CsrfToken": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-CSRF-TOKEN",
+        "description": "先GET /api/auth/csrf获取headerName/token并携带同一会话Cookie；请求头名称以接口返回为准，登录后重新获取"
+      }
+    },
+    "parameters": {
+      "Kind": {
+        "name": "kind", "in": "path", "required": true,
+        "schema": { "type": "string", "enum": ["products"] },
+        "description": "本文档仅描述产品用法；现有内容接口还支持其他内容类型"
+      },
+      "Id": {
+        "name": "id", "in": "path", "required": true,
+        "schema": { "type": "string" }, "description": "产品ID"
+      }
+    },
+    "requestBodies": {
+      "Content": {
+        "required": true,
+        "content": {
+          "application/json": { "schema": { "$ref": "#/components/schemas/ContentRequest" } }
+        }
+      }
+    },
+    "responses": {
+      "Content": {
+        "description": "成功",
+        "content": {
+          "application/json": { "schema": { "$ref": "#/components/schemas/ResultContent" } }
+        }
+      },
+      "ContentList": {
+        "description": "成功，数组不包含total；公开列表省略detailMarkdown，管理列表包含正文",
+        "content": {
+          "application/json": { "schema": { "$ref": "#/components/schemas/ResultContentList" } }
+        }
+      },
+      "BadRequest": { "description": "参数、文件格式、编码或正文校验失败" },
+      "Unauthorized": { "description": "未登录" },
+      "Forbidden": { "description": "管理员权限不足或CSRF无效" }
+    },
+    "schemas": {
+      "ContentRequest": {
+        "type": "object",
+        "required": ["name", "nameEn", "status"],
+        "properties": {
+          "name": { "type": "string", "maxLength": 180, "description": "中文名称，非空" },
+          "nameEn": { "type": "string", "maxLength": 180, "description": "英文名称，非空" },
+          "category": { "type": "string", "maxLength": 80 },
+          "brand": { "type": "string", "maxLength": 80 },
+          "status": { "type": "string", "enum": ["DRAFT", "PUBLISHED", "ARCHIVED"] },
+          "description": { "type": "string", "maxLength": 20000, "description": "中文纯文本简介" },
+          "descriptionEn": { "type": "string", "maxLength": 20000, "description": "英文纯文本简介" },
+          "imageId": { "type": "string", "nullable": true, "pattern": "[0-9a-fA-F-]{36}", "description": "已发布媒体ID" },
+          "sections": { "type": "array", "nullable": true, "items": { "$ref": "#/components/schemas/SectionItem" } },
+          "detailMarkdown": {
+            "type": "string", "nullable": true, "maxLength": 200000,
+            "description": "各语言共用正文，按UTF-16字符单位限制。更新时省略或null保留原值，空字符串清除；拒绝NUL并移除开头BOM。前端禁用HTML并白名单过滤，不支持图片。",
+            "example": "## 技术参数\n\n| 项目 | 数值 |\n| --- | --- |\n| 密度 | 待核实 |"
+          }
+        }
+      },
+      "SectionItem": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string", "maxLength": 200 },
+          "titleEn": { "type": "string", "maxLength": 200 },
+          "body": { "type": "string", "maxLength": 10000 },
+          "bodyEn": { "type": "string", "maxLength": 10000 }
+        }
+      },
+      "ContentVo": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "kind": { "type": "string" },
+          "name": { "type": "string" },
+          "nameEn": { "type": "string" },
+          "category": { "type": "string" },
+          "brand": { "type": "string" },
+          "status": { "type": "string" },
+          "description": { "type": "string" },
+          "descriptionEn": { "type": "string" },
+          "imageId": { "type": "string" },
+          "imageUrl": { "type": "string" },
+          "sections": { "type": "array", "items": { "$ref": "#/components/schemas/SectionItem" } },
+          "detailMarkdown": { "type": "string", "description": "各语言共用正文；公开列表和历史NULL记录省略；为空时前端回退旧sections" }
+        }
+      },
+      "ResultContent": {
+        "type": "object",
+        "properties": {
+          "code": { "type": "integer", "description": "0表示成功" },
+          "msg": { "type": "string" },
+          "data": { "$ref": "#/components/schemas/ContentVo" }
+        }
+      },
+      "ResultContentList": {
+        "type": "object",
+        "properties": {
+          "code": { "type": "integer", "description": "0表示成功" },
+          "msg": { "type": "string" },
+          "data": { "type": "array", "items": { "$ref": "#/components/schemas/ContentVo" } }
+        }
+      },
+      "ResultMarkdownImport": {
+        "type": "object",
+        "properties": {
+          "code": { "type": "integer", "description": "0表示成功" },
+          "msg": { "type": "string" },
+          "data": {
+            "type": "object",
+            "properties": { "detailMarkdown": { "type": "string", "description": "文件读取出的正文，尚未入库" } }
+          }
+        }
+      }
+    }
+  }
+}

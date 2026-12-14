@@ -14,7 +14,7 @@
 
 当前官网产品/文章与 `/admin` 产品、文章、询盘已接入Java/MySQL，不再从静态数组填充；数据库为空时显示空内容。产品图片支持上传并关联，分类与品牌只读汇总。轮播/合作商标替换和网站设置仍为页面预览。详见 [后台说明](docs/admin/ADMIN_README.md)。
 
-运行前端前需启动MySQL和Java；Nuxt同源代理默认连接 `http://127.0.0.1:8080`。已通过本地产品新增、SQL落库、刷新、双语SSR及图片上传/权限联调；尚未部署云服务器。详见 [后端运行说明](backend/README.md)和[接口文档索引](docs/JAVA_API_INDEX.md)。
+运行前端前需启动MySQL和Java；Nuxt同源代理默认连接 `http://127.0.0.1:8083`（端口由 `backend/.env` 的 `SERVER_PORT` 控制，默认 8083）。MySQL 8 需在 JDBC URL 中加入 `allowPublicKeyRetrieval=true`，否则 `caching_sha2_password` 认证会报 `Public Key Retrieval is not allowed`。已通过本地产品新增、SQL落库、刷新、双语SSR及图片上传/权限联调；尚未部署云服务器。详见 [后端运行说明](backend/README.md)和[接口文档索引](docs/JAVA_API_INDEX.md)。
 
 企业名称、联系方式、技术参数及资质尚待确认。产品资料由管理员录入并发布，品牌图片不代表代理或合作授权。
 

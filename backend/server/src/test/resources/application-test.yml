@@ -9,7 +9,7 @@ spring:
   sql:
     init:
       mode: always
-      schema-locations: classpath:db/migration/V1__initial.sql,classpath:db/migration/V2__inquiry_contact_fields.sql,classpath:db/migration/V3__content_sections.sql
+      schema-locations: classpath:db/migration/V1__initial.sql,classpath:db/migration/V2__inquiry_contact_fields.sql,classpath:db/migration/V3__content_sections.sql,classpath:db/migration/V4__content_detail_markdown.sql
   cache:
     type: simple
 app:

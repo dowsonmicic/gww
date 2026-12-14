@@ -18,6 +18,7 @@ export type ContentRow = {
   imageId: string | null;
   imageUrl: string | null;
   sections?: SectionItem[];
+  detailMarkdown?: string | null;
 };
 type ApiResult<T> = { code: number; msg: string; data: T };
 

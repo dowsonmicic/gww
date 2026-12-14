@@ -3,6 +3,7 @@ package com.gww.website;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.gww.website.content.mapper.ContentMapper;
 import com.gww.website.media.config.MediaProperties;
 import com.gww.website.media.entity.MediaRecord;
 import com.gww.website.media.mapper.MediaMapper;
@@ -27,10 +28,11 @@ class MediaRollbackTest {
     var store = new LocalMediaStore(properties);
     var saved = store.save(LocalMediaStoreTest.png());
     var mapper = mock(MediaMapper.class);
+    var contentMapper = mock(ContentMapper.class);
     var row = new MediaRecord("id", saved.key(), "test.png", "image/png", saved.size(), false);
     when(mapper.lock("id")).thenReturn(row);
     doThrow(new IllegalStateException("database failure")).when(mapper).publish("id");
-    var service = new MediaService(mapper, store, properties);
+    var service = new MediaService(mapper, store, properties, contentMapper);
     TransactionSynchronizationManager.initSynchronization();
     try {
       assertThrows(IllegalStateException.class, () -> service.publish("id"));

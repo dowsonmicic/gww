@@ -23,6 +23,7 @@ public class GlobalExceptionHandler {
     HandlerMethodValidationException.class,
     HttpMessageNotReadableException.class,
     org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
+    org.springframework.web.multipart.support.MissingServletRequestPartException.class,
     IllegalArgumentException.class
   })
   public ResponseEntity<Result<Void>> invalid(Exception ex) {

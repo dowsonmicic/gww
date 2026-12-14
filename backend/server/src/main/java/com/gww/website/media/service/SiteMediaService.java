@@ -17,7 +17,8 @@ import org.springframework.transaction.annotation.*;
 @Slf4j
 @Service
 public class SiteMediaService {
-  private static final List<String> SLOTS = List.of("carousel-1", "carousel-2", "carousel-3", "partners");
+  private static final List<String> SLOTS = List.of(
+      "carousel-1", "carousel-2", "carousel-3", "partners", "about-home", "about-page");
   private final ContentMapper mapper;
   private final MediaService media;
 
@@ -38,12 +39,41 @@ public class SiteMediaService {
   private Vo get(String slot) {
     var row = mapper.find("site-media-" + slot, "settings");
     String imageId = row == null ? null : row.getImageId();
-    boolean partner = slot.equals("partners");
-    return new Vo(slot, partner ? "合作商标" : "轮播图 " + slot.substring(9),
-        partner ? "partners" : "carousel", imageId,
-        imageId == null ? (partner ? "/images/brands/brands.webp"
-            : "/images/lb/block_" + slot.substring(9) + ".webp")
-            : "/api/public/media/" + imageId + "/image");
+    String fallback;
+    String name;
+    String group;
+    switch (slot) {
+      case "partners" -> {
+        fallback = "/images/brands/brands.webp";
+        name = "合作商标";
+        group = "partners";
+      }
+      case "about-home" -> {
+        fallback = "/images/lb/block_3.webp";
+        name = "首页关于图";
+        group = "about";
+      }
+      case "about-page" -> {
+        fallback = "/images/lb/block_2.webp";
+        name = "关于我们页图";
+        group = "about";
+      }
+      default -> {
+        fallback = "/images/lb/block_" + slot.substring(9) + ".webp";
+        name = "轮播图 " + slot.substring(9);
+        group = "carousel";
+      }
+    }
+    String url = fallback;
+    if (imageId != null) {
+      try {
+        url = media.publishedUrl(imageId);
+      } catch (BusinessException e) {
+        // 图片未发布或不存在时，回退到兜底静态图，避免整个接口失败
+        log.warn("官网媒体 slot={} imageId={} 不可用，使用兜底图: {}", slot, imageId, e.getMessage());
+      }
+    }
+    return new Vo(slot, name, group, imageId, url);
   }
 
   /** 只绑定已发布的图片，使用单位置upsert确保首次保存与并发保存一致。 */
@@ -56,9 +86,19 @@ public class SiteMediaService {
     if (!image.isPublished()
         || !Set.of("image/jpeg", "image/png", "image/webp").contains(image.getContentType()))
       throw new BusinessException(HttpStatus.BAD_REQUEST, "请选择已发布的JPG/PNG/WebP图片");
+    // 记录旧图ID，保存后清理孤儿
+    String oldImageId = get(slot).imageId();
     mapper.saveSiteMedia(new ContentRecord("site-media-" + slot, "settings", slot, slot,
-        "", "", "PUBLISHED", "", "", image.getId(), null));
-    log.info("官网媒体替换 slot={} imageId={}", slot, image.getId());
+        "", "", "PUBLISHED", "", "", image.getId(), null, null));
+    log.info("官网媒体替换 slot={} oldImageId={} newImageId={}", slot, oldImageId, image.getId());
+    // 清理旧图（无引用则删除，失败不影响主操作）
+    if (oldImageId != null && !oldImageId.equals(image.getId())) {
+      try {
+        media.deleteIfOrphan(oldImageId);
+      } catch (Exception ex) {
+        log.warn("旧图清理失败 slot={} oldImageId={}", slot, oldImageId, ex);
+      }
+    }
     return get(slot);
   }
 }

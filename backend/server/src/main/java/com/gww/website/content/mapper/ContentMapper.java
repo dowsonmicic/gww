@@ -22,23 +22,31 @@ public interface ContentMapper {
           + " OFFSET #{offset}")
   List<ContentRecord> list(String kind, int limit, int offset);
 
+  /** 公开列表不携带大段 Markdown，正文仅由详情接口读取。 */
   @Select(
-      "SELECT * FROM content_record WHERE kind=#{kind} AND status='PUBLISHED' ORDER BY updated_at"
+      "SELECT id,kind,name,name_en,category,brand,status,description,description_en,image_id,sections"
+          + " FROM content_record WHERE kind=#{kind} AND status='PUBLISHED' ORDER BY updated_at"
           + " DESC LIMIT 100")
   List<ContentRecord> published(String kind);
+
+  /** 常见问题展示全部已发布条目，不受产品目录100条上限影响。 */
+  @Select("SELECT id,kind,name,name_en,category,brand,status,description,description_en,image_id,sections"
+      + " FROM content_record WHERE kind='faq' AND status='PUBLISHED'"
+      + " ORDER BY updated_at DESC,id")
+  List<ContentRecord> publishedFaq();
 
   @Select("SELECT * FROM content_record WHERE id=#{id} AND kind=#{kind}")
   ContentRecord find(String id, String kind);
 
   @Insert(
       "INSERT INTO"
-          + " content_record(id,kind,name,name_en,category,brand,status,description,description_en,image_id,sections)"
-          + " VALUES(#{id},#{kind},#{name},#{nameEn},#{category},#{brand},#{status},#{description},#{descriptionEn},#{imageId},#{sections})")
+          + " content_record(id,kind,name,name_en,category,brand,status,description,description_en,image_id,sections,detail_markdown)"
+          + " VALUES(#{id},#{kind},#{name},#{nameEn},#{category},#{brand},#{status},#{description},#{descriptionEn},#{imageId},#{sections},#{detailMarkdown})")
   void insert(ContentRecord row);
 
   @Update(
       "UPDATE content_record SET"
-          + " name=#{name},name_en=#{nameEn},category=#{category},brand=#{brand},status=#{status},description=#{description},description_en=#{descriptionEn},image_id=#{imageId},sections=#{sections},updated_at=CURRENT_TIMESTAMP"
+          + " name=#{name},name_en=#{nameEn},category=#{category},brand=#{brand},status=#{status},description=#{description},description_en=#{descriptionEn},image_id=#{imageId},sections=#{sections},detail_markdown=#{detailMarkdown},updated_at=CURRENT_TIMESTAMP"
           + " WHERE id=#{id} AND kind=#{kind}")
   int update(ContentRecord row);
 

@@ -1,8 +1,12 @@
 spring:
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:dev}
+  config:
+    # 从backend工作目录启动时读取本地配置；也兼容在server目录启动。
+    # 放在主配置中，确保 dev/prod 所有 profile 都能加载 .env 环境变量。
+    import: optional:file:./.env[.properties],optional:file:../.env[.properties]
   datasource:
-    url: ${DB_URL:jdbc:mysql://localhost:3306/gww?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=utf8}
+    url: ${DB_URL:jdbc:mysql://localhost:3306/gww?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=utf8&allowPublicKeyRetrieval=true}
     username: ${DB_USERNAME:root}
     password: ${DB_PASSWORD:}
   servlet:

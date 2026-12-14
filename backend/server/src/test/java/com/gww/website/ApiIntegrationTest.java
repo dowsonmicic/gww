@@ -124,12 +124,12 @@ class ApiIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"单一标题\",\"status\":\"PUBLISHED\"}"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.name").value("单一标题"))
+        .andExpect(jsonPath("$.data.title").value("单一标题"))
         .andReturn();
     String id = json.readTree(result.getResponse().getContentAsString()).path("data").path("id").asText();
     mvc.perform(get("/api/public/content/articles/" + id))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.name").value("单一标题"));
+        .andExpect(jsonPath("$.data.title").value("单一标题"));
     mvc.perform(post("/api/admin/content/articles")
             .with(user("admin").roles("ADMIN")).with(csrf())
             .contentType(MediaType.APPLICATION_JSON)
