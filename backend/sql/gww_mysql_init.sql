@@ -7,7 +7,7 @@ CREATE DATABASE IF NOT EXISTS gww
   DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE gww;
 
--- 内容类型：products/categories/brands/articles/settings。
+-- 内容类型：products/categories/brands/articles/settings/faq。
 -- 状态：DRAFT/PUBLISHED/ARCHIVED；说明按纯文本存储。
 CREATE TABLE content_record (
   id VARCHAR(36) NOT NULL COMMENT '内容UUID',
@@ -17,9 +17,12 @@ CREATE TABLE content_record (
   category VARCHAR(80) NOT NULL COMMENT '材料分类',
   brand VARCHAR(80) NOT NULL COMMENT '品牌',
   status VARCHAR(20) NOT NULL COMMENT '发布状态',
-  description TEXT NOT NULL COMMENT '中文说明',
-  description_en TEXT NOT NULL COMMENT '英文说明',
+  description MEDIUMTEXT NOT NULL COMMENT '中文说明',
+  description_en MEDIUMTEXT NOT NULL COMMENT '英文说明',
   image_id VARCHAR(36) DEFAULT NULL COMMENT '已发布媒体ID，服务层校验引用',
+  sections JSON DEFAULT NULL COMMENT '产品详情结构化分段JSON，含title/titleEn/body/bodyEn',
+  detail_markdown MEDIUMTEXT DEFAULT NULL COMMENT '各语言共用Markdown详情正文',
+  detail_markdown_en MEDIUMTEXT DEFAULT NULL COMMENT '英文Markdown详情正文，选填，为空回退detail_markdown',
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '更新时间，由应用更新',
   PRIMARY KEY (id),
   KEY idx_content_kind_status (kind, status)

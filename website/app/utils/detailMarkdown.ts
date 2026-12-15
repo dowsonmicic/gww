@@ -1,7 +1,7 @@
 import MarkdownIt from "markdown-it";
 import sanitizeHtml from "sanitize-html";
 
-const markdown = new MarkdownIt({ html: false, linkify: false, breaks: false });
+const markdown = new MarkdownIt({ html: false, linkify: false, breaks: true });
 type MarkdownToken = ReturnType<typeof markdown.parse>[number];
 
 /** 忽略加粗等行内标记，只比较实际表头文字。 */

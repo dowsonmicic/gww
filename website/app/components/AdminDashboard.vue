@@ -214,13 +214,14 @@ type Row = {
   descriptionEn?: string;
   sections?: SectionItem[];
   detailMarkdown?: string | null;
+  detailMarkdownEn?: string | null;
 };
 const menus = [
   { id: "overview", name: "工作台", icon: "▦" },
   { id: "products", name: "产品管理", icon: "▤" },
   { id: "articles", name: "资讯管理", icon: "✎" },
   { id: "faq", name: "常见问题", icon: "?" },
-  { id: "categories", name: "分类与品牌", icon: "◇" },
+  { id: "categories", name: "分类与品类", icon: "◇" },
   { id: "media", name: "媒体资源", icon: "▧" },
   { id: "inquiries", name: "客户询盘", icon: "○" },
   { id: "settings", name: "网站设置", icon: "⚙" },
@@ -249,7 +250,7 @@ const records = reactive<Record<string, Row[]>>({
 const recordKey = computed(() =>
   selected.value === "categories" ? categoryTab.value : selected.value,
 );
-// 分类与品牌只汇总产品中的现有值，不维护独立可编辑目录。
+// 分类与品类只汇总产品中的现有值，不维护独立可编辑目录。
 const productTypes = computed(() => {
   const key = categoryTab.value === "categories" ? "category" : "brand";
   const counts = new Map<string, number>();
@@ -289,6 +290,9 @@ const dialog = ref(false);
 const editId = ref("");
 const importingMarkdown = ref(false);
 let markdownImportVersion = 0;
+// 企业介绍 Markdown 导入状态
+const importingSettingsMarkdown = ref(false);
+let settingsMarkdownVersion = 0;
 const form = reactive<Row>({
   id: "",
   name: "",
@@ -302,6 +306,7 @@ const form = reactive<Row>({
   image: "",
   sections: [],
   detailMarkdown: "",
+  detailMarkdownEn: "",
 });
 function openEditor(row?: Row) {
   ++markdownImportVersion;
@@ -323,13 +328,16 @@ function openEditor(row?: Row) {
       image: "",
       sections: [] as SectionItem[],
       detailMarkdown: "",
+      detailMarkdownEn: "",
     },
   );
   form.detailMarkdown = row?.detailMarkdown || "";
+  form.detailMarkdownEn = row?.detailMarkdownEn || "";
   if (!form.sections) form.sections = [];
   dialog.value = true;
 }
-async function importMarkdown(event: Event) {
+/** 导入 Markdown 文件到指定字段（detailMarkdown 或 detailMarkdownEn）。 */
+async function importMarkdown(event: Event, field: "detailMarkdown" | "detailMarkdownEn" = "detailMarkdown") {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
   input.value = "";
@@ -340,9 +348,11 @@ async function importMarkdown(event: Event) {
   }
   const version = ++markdownImportVersion;
   importingMarkdown.value = true;
+  const isEn = field === "detailMarkdownEn";
+  const label = isEn ? "英文 Markdown 正文" : "Markdown 正文";
   try {
-    if (form.detailMarkdown?.trim()) {
-      await ElMessageBox.confirm("上传文件将替换当前 Markdown 正文，是否继续？", "替换正文", {
+    if (form[field]?.trim()) {
+      await ElMessageBox.confirm(`上传文件将替换当前${label}，是否继续？`, "替换正文", {
         confirmButtonText: "替换",
         cancelButtonText: "取消",
       });
@@ -355,13 +365,48 @@ async function importMarkdown(event: Event) {
     );
     // 关闭或切换编辑对象后，忽略尚未完成的上传响应。
     if (version !== markdownImportVersion || !dialog.value) return;
-    form.detailMarkdown = result.detailMarkdown;
-    ElMessage.success("正文已导入，点击保存后入库");
+    form[field] = result.detailMarkdown;
+    ElMessage.success(`${label}已导入，点击保存后入库`);
   } catch (error) {
     if (error !== "cancel" && error !== "close" && version === markdownImportVersion && dialog.value)
       ElMessage.error(errorMessage(error));
   } finally {
     if (version === markdownImportVersion) importingMarkdown.value = false;
+  }
+}
+/** 企业介绍 Markdown 导入：复用 /api/admin/content/markdown/import 读取文件，写入指定语言字段。 */
+async function importSettingsMarkdown(event: Event, field: "companyIntro" | "companyIntroEn") {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file || importingSettingsMarkdown.value) return;
+  if (!/\.md$/i.test(file.name) || file.size > 800000) {
+    ElMessage.warning("请选择不超过800000字节的 UTF-8 .md 文件");
+    return;
+  }
+  const version = ++settingsMarkdownVersion;
+  importingSettingsMarkdown.value = true;
+  try {
+    if (settings[field]?.trim()) {
+      await ElMessageBox.confirm("上传文件将替换当前企业介绍，是否继续？", "替换正文", {
+        confirmButtonText: "替换",
+        cancelButtonText: "取消",
+      });
+    }
+    if (version !== settingsMarkdownVersion) return;
+    const body = new FormData();
+    body.append("file", file);
+    const result = await api.request<{ detailMarkdown: string }>(
+      "/api/admin/content/markdown/import", "POST", body,
+    );
+    if (version !== settingsMarkdownVersion) return;
+    settings[field] = result.detailMarkdown;
+    ElMessage.success("正文已导入，点击保存后入库");
+  } catch (error) {
+    if (error !== "cancel" && error !== "close" && version === settingsMarkdownVersion)
+      ElMessage.error(errorMessage(error));
+  } finally {
+    if (version === settingsMarkdownVersion) importingSettingsMarkdown.value = false;
   }
 }
 async function save() {
@@ -378,8 +423,12 @@ async function save() {
     ElMessage.warning("问题不能超过120个字符");
     return;
   }
-  if (recordKey.value !== "faq" && (!form.name.trim() || !form.nameEn.trim())) {
+  if (recordKey.value !== "faq" && recordKey.value !== "articles" && (!form.name.trim() || !form.nameEn.trim())) {
     ElMessage.warning("请填写中文和英文名称");
+    return;
+  }
+  if (recordKey.value === "articles" && !form.name.trim()) {
+    ElMessage.warning("请填写标题");
     return;
   }
   busy.value = true;
@@ -413,10 +462,15 @@ async function save() {
           ? form.sections
           : null,
       detailMarkdown: form.detailMarkdown || "",
+      detailMarkdownEn: form.detailMarkdownEn || "",
     });
     dialog.value = false;
-    page.value = 1;
     await loadRecords();
+    // 保存后保留当前分页，方便连续编辑；若记录数减少则把页码夹取到有效范围内
+    page.value = Math.min(
+      page.value,
+      Math.max(1, Math.ceil(filtered.value.length / 5)),
+    );
     ElMessage.success("已保存到数据库");
   } catch (error) {
     ElMessage.error(errorMessage(error));
@@ -607,6 +661,11 @@ const settings = reactive<SiteSettings>({
   supportUrl: "",
 });
 async function saveSettings() {
+  if (importingSettingsMarkdown.value) return;
+  if ((settings.companyIntro || "").length > 200000 || (settings.companyIntroEn || "").length > 200000) {
+    ElMessage.warning("企业介绍 Markdown 正文不能超过20万字符");
+    return;
+  }
   busy.value = true;
   try {
     Object.assign(
@@ -740,7 +799,7 @@ async function saveSettings() {
             <ElTable :data="records.products?.slice(0, 4)">
               <ElTableColumn prop="name" label="产品名称" />
               <ElTableColumn prop="category" label="类别" />
-              <ElTableColumn prop="brand" label="品牌" />
+              <ElTableColumn prop="brand" label="品类" />
               <ElTableColumn label="状态"><template #default>
                   <ElTag type="info">数据库记录</ElTag>
                 </template></ElTableColumn>
@@ -754,25 +813,29 @@ async function saveSettings() {
               材料分类
             </button>
             <button :class="{ active: categoryTab === 'brands' }" @click="categoryTab = 'brands'">
-              品牌目录
+              品类
             </button>
           </div>
           <p class="admin-muted">
-            仅展示产品管理中已有的分类与品牌及产品数量，不提供新增、编辑或删除。请在产品编辑中填写分类和品牌。
+            仅展示产品管理中已有的分类与品类及产品数量，不提供新增、编辑或删除。请在产品编辑中填写分类和品类。
           </p>
-          <ElInput v-model="search" placeholder="搜索分类或品牌" aria-label="类型搜索" clearable />
+          <ElInput v-model="search" placeholder="搜索分类或品类" aria-label="类型搜索" clearable />
           <ElTable :data="productTypes" empty-text="产品中暂无对应类型">
-            <ElTableColumn prop="name" :label="categoryTab === 'categories' ? '材料分类' : '品牌'" />
+            <ElTableColumn prop="name" :label="categoryTab === 'categories' ? '材料分类' : '品类'" />
             <ElTableColumn prop="count" label="产品数量" />
           </ElTable>
         </section>
-        <section v-else-if="selected === 'products' || selected === 'articles' || selected === 'faq'" class="admin-panel">
+        <section v-else-if="selected === 'products' || selected === 'articles' || selected === 'faq'"
+          class="admin-panel">
           <div class="admin-toolbar">
-            <ElInput v-model="search" :placeholder="selected === 'faq' ? '搜索问题或回答' : selected === 'products' ? '搜索名称、分类、品牌或编号' : '搜索文章标题或分类'" clearable aria-label="后台搜索" />
+            <ElInput v-model="search"
+              :placeholder="selected === 'faq' ? '搜索问题或回答' : selected === 'products' ? '搜索名称、分类、品类或编号' : '搜索文章标题或分类'"
+              clearable aria-label="后台搜索" />
             <ElSelect v-model="status" placeholder="全部状态" clearable aria-label="内容状态">
               <ElOption v-for="(label, value) in statusLabels" :key="value" :label="label" :value="value" />
             </ElSelect>
-            <ElSelect v-if="selected === 'products'" v-model="categoryFilter" placeholder="全部分类" clearable aria-label="分类筛选">
+            <ElSelect v-if="selected === 'products'" v-model="categoryFilter" placeholder="全部分类" clearable
+              aria-label="分类筛选">
               <ElOption v-for="item in filterCategories" :key="item" :label="item" :value="item" />
             </ElSelect>
             <ElButton @click="
@@ -780,7 +843,9 @@ async function saveSettings() {
             status = '';
             categoryFilter = '';
             ">重置</ElButton>
-            <ElButton type="primary" @click="openEditor()">新增{{ selected === 'faq' ? '常见问题' : selected === 'products' ? '产品' : '文章' }}</ElButton>
+            <ElButton type="primary" @click="openEditor()">新增{{ selected === 'faq' ? '常见问题' : selected === 'products' ?
+              '产品' :
+              '文章' }}</ElButton>
           </div>
           <ElTable :data="paged" empty-text="暂无匹配内容">
             <ElTableColumn v-if="selected === 'products'" label="产品图片" width="100">
@@ -789,10 +854,13 @@ async function saveSettings() {
                 <span v-else>未设置</span>
               </template>
             </ElTableColumn>
-            <ElTableColumn :label="selected === 'faq' ? '问题' : selected === 'products' ? '中文型号' : '中文标题'" prop="name" min-width="170" />
-            <ElTableColumn v-if="selected === 'faq'" label="回答" prop="description" min-width="240" show-overflow-tooltip />
-            <ElTableColumn :label="selected === 'faq' ? '英文问题' : selected === 'products' ? '英文型号' : '英文标题'" prop="nameEn" min-width="170" />
-            <ElTableColumn v-if="selected === 'products'" prop="brand" label="品牌" width="100" />
+            <ElTableColumn :label="selected === 'faq' ? '问题' : selected === 'products' ? '中文型号' : '中文标题'" prop="name"
+              min-width="170" />
+            <ElTableColumn v-if="selected === 'faq'" label="回答" prop="description" min-width="240"
+              show-overflow-tooltip />
+            <ElTableColumn :label="selected === 'faq' ? '英文问题' : selected === 'products' ? '英文型号' : '英文标题'"
+              prop="nameEn" min-width="170" />
+            <ElTableColumn v-if="selected === 'products'" prop="brand" label="品类" width="100" />
             <ElTableColumn v-if="selected !== 'faq'" prop="category" label="分类" width="110" />
             <ElTableColumn label="状态" width="110"><template #default="{ row }">
                 <ElTag :type="row.status === 'DRAFT' ? 'warning' : 'info'">{{
@@ -805,9 +873,8 @@ async function saveSettings() {
               </template></ElTableColumn>
           </ElTable>
           <div class="admin-pagination">
-            <span>共 {{ filtered.length }} 条数据库记录</span>
             <ElPagination v-model:current-page="page" :page-size="5" :total="filtered.length"
-              layout="prev, pager, next" />
+              layout="total, prev, pager, next" prev-text="‹" next-text="›" />
           </div>
         </section>
 
@@ -952,7 +1019,20 @@ async function saveSettings() {
                   <ElInput v-model="settings.companyName" maxlength="120" />
                 </ElFormItem>
                 <ElFormItem label="中文企业介绍">
-                  <ElInput v-model="settings.companyIntro" type="textarea" :rows="4" maxlength="4000" />
+                  <div class="admin-markdown-editor">
+                    <label class="admin-file-button">
+                      {{ importingSettingsMarkdown ? "正在读取…" : "上传 .md 文件" }}
+                      <input type="file" aria-label="上传中文企业介绍 Markdown" accept=".md"
+                        :disabled="importingSettingsMarkdown || busy"
+                        @change="importSettingsMarkdown($event, 'companyIntro')" />
+                    </label>
+                    <ElInput v-model="settings.companyIntro" type="textarea" :rows="12" maxlength="200000"
+                      show-word-limit :disabled="importingSettingsMarkdown" aria-label="中文企业介绍 Markdown 正文"
+                      placeholder="支持表格、标题、段落和列表。保存后优先展示此正文。" />
+                    <p class="admin-muted">
+                      支持 Markdown 语法（表格、标题、列表、加粗等），保存后官网关于页渲染为富文本。
+                    </p>
+                  </div>
                 </ElFormItem>
                 <ElFormItem label="中文地址">
                   <ElInput v-model="settings.address" maxlength="300" />
@@ -964,7 +1044,20 @@ async function saveSettings() {
                   <ElInput v-model="settings.companyNameEn" maxlength="180" />
                 </ElFormItem>
                 <ElFormItem label="英文企业介绍">
-                  <ElInput v-model="settings.companyIntroEn" type="textarea" :rows="4" maxlength="4000" />
+                  <div class="admin-markdown-editor">
+                    <label class="admin-file-button">
+                      {{ importingSettingsMarkdown ? "Reading…" : "Upload .md file" }}
+                      <input type="file" aria-label="Upload English company intro markdown" accept=".md"
+                        :disabled="importingSettingsMarkdown || busy"
+                        @change="importSettingsMarkdown($event, 'companyIntroEn')" />
+                    </label>
+                    <ElInput v-model="settings.companyIntroEn" type="textarea" :rows="12" maxlength="200000"
+                      show-word-limit :disabled="importingSettingsMarkdown" aria-label="English company intro markdown"
+                      placeholder="Supports tables, headings, paragraphs and lists. Rendered on the About page after save." />
+                    <p class="admin-muted">
+                      Supports Markdown (tables, headings, lists, bold, etc.). Rendered as rich text on the About page after save.
+                    </p>
+                  </div>
                 </ElFormItem>
                 <ElFormItem label="英文地址">
                   <ElInput v-model="settings.addressEn" maxlength="300" />
@@ -1023,19 +1116,20 @@ async function saveSettings() {
         </footer>
       </main>
     </div>
-    <ElDialog v-model="dialog" class="content-editor-dialog" :title="editId ? '编辑内容' : '新增内容'" width="min(760px, 94vw)" destroy-on-close>
+    <ElDialog v-model="dialog" class="content-editor-dialog" :title="editId ? '编辑内容' : '新增内容'" width="min(760px, 94vw)"
+      destroy-on-close align-center>
       <ElForm label-position="top">
-        <ElFormItem :label="selected === 'faq' ? '问题（必填）' : '中文名称（必填）'">
-          <ElInput v-model="form.name" :aria-label="selected === 'faq' ? '问题' : '中文名称'" maxlength="120" />
+        <ElFormItem :label="selected === 'faq' ? '问题（必填）' : selected === 'articles' ? '标题（必填）' : '中文名称（必填）'">
+          <ElInput v-model="form.name" :aria-label="selected === 'faq' ? '问题' : selected === 'articles' ? '标题' : '中文名称'" maxlength="120" />
         </ElFormItem>
-        <ElFormItem :label="selected === 'faq' ? '英文问题（选填）' : '英文名称（必填）'">
-          <ElInput v-model="form.nameEn" :aria-label="selected === 'faq' ? '英文问题' : '英文名称'" maxlength="180" />
+        <ElFormItem :label="selected === 'faq' ? '英文问题（选填）' : selected === 'articles' ? '英文标题（选填）' : '英文名称（必填）'">
+          <ElInput v-model="form.nameEn" :aria-label="selected === 'faq' ? '英文问题' : selected === 'articles' ? '英文标题' : '英文名称'" maxlength="180" />
         </ElFormItem>
         <div class="admin-form-grid">
           <ElFormItem v-if="selected !== 'categories' && selected !== 'faq'" label="分类">
             <ElInput v-model="form.category" />
           </ElFormItem>
-          <ElFormItem v-if="selected === 'products'" label="品牌">
+          <ElFormItem v-if="selected === 'products'" label="品类">
             <ElInput v-model="form.brand" />
           </ElFormItem>
         </div>
@@ -1055,33 +1149,49 @@ async function saveSettings() {
             <ElOption v-for="(label, value) in statusLabels" :key="value" :label="label" :value="value" />
           </ElSelect>
         </ElFormItem>
-        <ElFormItem :label="selected === 'faq' ? '回答（必填）' : '内容'">
-          <ElInput v-model="form.description" :aria-label="selected === 'faq' ? '回答' : '内容'" type="textarea" :rows="selected === 'faq' ? 6 : 3" maxlength="20000" />
-        </ElFormItem>
-        <ElFormItem :label="selected === 'faq' ? '英文回答（选填）' : '英文内容（选填）'">
-          <ElInput v-model="form.descriptionEn" type="textarea" :rows="3" maxlength="20000" />
-        </ElFormItem>
+        <template v-if="selected !== 'articles'">
+          <ElFormItem :label="selected === 'faq' ? '回答（必填）' : '内容'">
+            <ElInput v-model="form.description" :aria-label="selected === 'faq' ? '回答' : '内容'" type="textarea"
+              :rows="selected === 'faq' ? 6 : 3" maxlength="20000" />
+          </ElFormItem>
+          <ElFormItem :label="selected === 'faq' ? '英文回答（选填）' : '英文内容（选填）'">
+            <ElInput v-model="form.descriptionEn" type="textarea" :rows="3" maxlength="20000" />
+          </ElFormItem>
+        </template>
 
-        <template v-if="selected === 'products'">
-          <ElFormItem label="详情 Markdown（所有语言共用）">
+        <template v-if="selected === 'products' || selected === 'articles'">
+          <ElFormItem :label="selected === 'products' ? '详情 Markdown（中文）' : '正文 Markdown（中文）'">
             <div class="admin-markdown-editor">
               <label class="admin-file-button">
                 {{ importingMarkdown ? "正在读取…" : "上传 .md 文件" }}
-                <input type="file" aria-label="上传详情 Markdown" accept=".md"
-                  :disabled="importingMarkdown || busy" @change="importMarkdown" />
+                <input type="file" aria-label="上传中文 Markdown" accept=".md" :disabled="importingMarkdown || busy"
+                  @change="importMarkdown" />
               </label>
-              <ElInput v-model="form.detailMarkdown" type="textarea" :rows="12"
-                maxlength="200000" show-word-limit :disabled="importingMarkdown"
-                aria-label="详情 Markdown 正文" placeholder="粘贴 Markdown，或上传 UTF-8 .md 文件" />
+              <ElInput v-model="form.detailMarkdown" type="textarea" :rows="12" maxlength="200000" show-word-limit
+                :disabled="importingMarkdown" aria-label="中文 Markdown 正文" placeholder="粘贴 Markdown，或上传 UTF-8 .md 文件" />
               <p class="admin-muted">
-                支持表格、标题、段落和列表。保存后优先展示此正文；清空后使用下方旧段落。技术参数请核实后发布。
+                支持表格、标题、段落和列表。保存后优先展示此正文；清空后使用下方旧段落。{{ selected === 'articles' ? '文章正文建议全部写在此处。' : '技术参数请核实后发布。' }}
+              </p>
+            </div>
+          </ElFormItem>
+          <ElFormItem :label="selected === 'products' ? '详情 Markdown（英文，选填）' : '正文 Markdown（英文，选填）'">
+            <div class="admin-markdown-editor">
+              <label class="admin-file-button">
+                {{ importingMarkdown ? "正在读取…" : "上传 .md 文件" }}
+                <input type="file" aria-label="上传英文 Markdown" accept=".md" :disabled="importingMarkdown || busy"
+                  @change="(e) => importMarkdown(e, 'detailMarkdownEn')" />
+              </label>
+              <ElInput v-model="form.detailMarkdownEn" type="textarea" :rows="12" maxlength="200000" show-word-limit
+                :disabled="importingMarkdown" aria-label="英文 Markdown 正文" placeholder="Paste Markdown, or upload a UTF-8 .md file" />
+              <p class="admin-muted">
+                英文站优先展示此正文；留空则英文页回退使用中文 Markdown。
               </p>
             </div>
           </ElFormItem>
         </template>
-        <template v-if="selected === 'products' || selected === 'articles'">
+        <template v-if="selected === 'products'">
           <ElDivider content-position="left">
-            <span style="font-weight: 600">{{ selected === 'products' ? '产品详情段落' : '文章详情段落' }}</span>
+            <span style="font-weight: 600">产品详情段落</span>
             <span style="color: var(--el-text-color-secondary); margin-left: 8px; font-size: 12px">
               前端按标题+正文遍历渲染，用于SEO关键词承载
             </span>
@@ -1123,7 +1233,7 @@ async function saveSettings() {
       </ElForm>
       <template #footer>
         <ElButton @click="dialog = false">取消</ElButton>
-          <ElButton type="primary" :loading="busy" :disabled="importingMarkdown" @click="save">保存到数据库</ElButton>
+        <ElButton type="primary" :loading="busy" :disabled="importingMarkdown" @click="save">保存到数据库</ElButton>
       </template>
     </ElDialog>
   </div>
@@ -1135,22 +1245,32 @@ async function saveSettings() {
   gap: 14px;
   width: 100%;
 }
+
 :global(.content-editor-dialog) {
+  display: flex;
+  flex-direction: column;
   max-height: 90vh;
-  overflow-y: auto;
 }
+
 :global(.content-editor-dialog .el-dialog__header) {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  background: #fff;
+  flex-shrink: 0;
+  padding: 16px 20px 12px;
+  margin-right: 0;
+  border-bottom: 1px solid var(--line);
 }
+
+:global(.content-editor-dialog .el-dialog__body) {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 20px;
+}
+
 :global(.content-editor-dialog .el-dialog__footer) {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-  background: #fff;
+  flex-shrink: 0;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--line);
 }
+
 .inquiry-detail {
   display: grid;
   grid-template-columns: 90px minmax(0, 1fr);
@@ -1486,12 +1606,58 @@ async function saveSettings() {
 
 .admin-pagination {
   display: flex;
-  justify-content: space-between;
+  justify-content: center;
   align-items: center;
-  gap: 16px;
   margin-top: 24px;
-  font-size: 12px;
+  font-size: 13px;
   color: #89958e;
+}
+
+.admin-pagination :deep(.el-pagination) {
+  font-weight: 500;
+}
+
+.admin-pagination :deep(.el-pagination__total) {
+  margin-right: 12px;
+  color: #89958e;
+}
+
+.admin-pagination :deep(.el-pager li),
+.admin-pagination :deep(.btn-prev),
+.admin-pagination :deep(.btn-next) {
+  min-width: 34px;
+  height: 34px;
+  line-height: 34px;
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+/* 翻页箭头用 flex 垂直居中，避免 ‹ › 字符基线偏低导致与数字不对齐 */
+.admin-pagination :deep(.btn-prev),
+.admin-pagination :deep(.btn-next) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  font-size: 18px;
+  font-weight: 400;
+}
+
+.admin-pagination :deep(.el-pager li:hover),
+.admin-pagination :deep(.btn-prev:hover),
+.admin-pagination :deep(.btn-next:hover) {
+  color: #67783a;
+}
+
+.admin-pagination :deep(.el-pager li.is-active) {
+  background: #67783a;
+  color: #fff;
+  font-weight: 600;
+}
+
+.admin-pagination :deep(.btn-prev .el-icon),
+.admin-pagination :deep(.btn-next .el-icon) {
+  display: none;
 }
 
 .admin-tabs {

@@ -34,12 +34,27 @@ const siteCompany = computed(() =>
     : site.value.companyName || t.value.name,
 );
 const t = computed(() => text[locale.value]);
-const companyIntro = computed(
-  () =>
-    (locale.value === "en"
-      ? site.value.companyIntroEn
-      : site.value.companyIntro) || t.value.companyText,
+
+/** 从 Markdown 正文中提取纯文本预览（去除标题、加粗、链接等标记），用于列表卡片。 */
+function markdownPreview(md: string, max = 120): string {
+  if (!md) return "";
+  const text = md
+    .replace(/```[\s\S]*?```/g, " ") // 代码块
+    .replace(/`[^`]*`/g, " ") // 行内代码
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ") // 图片
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1") // 链接保留文字
+    .replace(/^#{1,6}\s*/gm, "") // 标题
+    .replace(/[*_~>#|-]/g, " ") // 加粗/斜体/删除线/引用/分隔线/列表符
+    .replace(/\s+/g, " ")
+    .trim();
+  return text.length > max ? text.slice(0, max) + "…" : text;
+}
+// 后台设置的企业介绍（Markdown），未设置时为空
+const siteCompanyIntro = computed(
+  () => (locale.value === "en" ? site.value.companyIntroEn : site.value.companyIntro) || "",
 );
+// 展示用：优先后台设置，回退到内置文案
+const companyIntro = computed(() => siteCompanyIntro.value || t.value.companyText);
 
 // ========== API 数据 ==========
 const { data: productResult, error: productError } = await useFetch<{
@@ -69,15 +84,30 @@ const products = computed(() =>
     description: locale.value === "en" ? row.descriptionEn : row.description,
     sections: row.sections,
     detailMarkdown: row.detailMarkdown || "",
+    detailMarkdownEn: row.detailMarkdownEn || "",
   })),
 );
 const articles = computed(() =>
-  (articleResult.value?.data || []).map((row) => ({
-    id: row.id,
-    title: (locale.value === "en" ? row.nameEn : row.title) || row.title || "",
-    body: locale.value === "en" ? row.descriptionEn : row.description,
-    sections: row.sections,
-  })),
+  (articleResult.value?.data || []).map((row) => {
+    const zhMd = row.detailMarkdown || "";
+    const enMd = row.detailMarkdownEn || "";
+    const zhDesc = row.description || "";
+    const enDesc = row.descriptionEn || "";
+    // 文章正文以 Markdown 为准；description 仅作旧数据回退
+    const body = locale.value === "en" ? enDesc : zhDesc;
+    const preview = locale.value === "en"
+      ? (markdownPreview(enMd || zhMd) || enDesc)
+      : (markdownPreview(zhMd) || zhDesc);
+    return {
+      id: row.id,
+      title: (locale.value === "en" ? row.nameEn : row.title) || row.title || "",
+      body,
+      preview,
+      sections: row.sections,
+      detailMarkdown: zhMd,
+      detailMarkdownEn: enMd,
+    };
+  }),
 );
 
 const categories = computed(() => [
@@ -448,7 +478,8 @@ function reset() {
         <div>
           <p class="eyebrow">ABOUT THE COMPANY</p>
           <h2>{{ t.companyTitle }}</h2>
-          <p class="muted prose">{{ companyIntro }}</p>
+          <DetailMarkdown v-if="siteCompanyIntro" :source="siteCompanyIntro" class="muted prose" />
+          <p v-else class="muted prose">{{ companyIntro }}</p>
           <NuxtLink class="button" :to="`/${locale}/about`">{{ t.detail }} ↗</NuxtLink>
         </div>
       </section>
@@ -562,7 +593,8 @@ function reset() {
           </div>
         </div>
         <div class="detail-sections">
-          <DetailMarkdown v-if="product.detailMarkdown.trim()" :source="product.detailMarkdown" />
+          <DetailMarkdown v-if="(locale === 'en' ? product.detailMarkdownEn || product.detailMarkdown : product.detailMarkdown).trim()"
+            :source="locale === 'en' ? product.detailMarkdownEn || product.detailMarkdown : product.detailMarkdown" />
           <template v-else-if="product.sections && product.sections.length">
             <div v-for="(sec, idx) in product.sections" :key="idx" class="detail-section">
               <h2>{{ locale === "zh" ? sec.title : sec.titleEn }}</h2>
@@ -584,7 +616,7 @@ function reset() {
         <div v-if="articles.length" class="article-grid">
           <NuxtLink v-for="item in articles" :key="item.id" class="article-card" :to="`/${locale}/articles/${item.id}`">
             <h3>{{ item.title }}</h3>
-            <p>{{ item.body }}</p>
+            <p>{{ item.preview }}</p>
             <span class="text-link">{{ t.read }} ↗</span>
           </NuxtLink>
         </div>
@@ -597,12 +629,17 @@ function reset() {
       <section v-else-if="view.type === 'article' && article" class="section container">
         <article class="article-detail">
           <h2>{{ article.title }}</h2>
-          <p v-if="article.body" class="prose muted">{{ article.body }}</p>
-          <div v-if="article.sections && article.sections.length" class="detail-sections">
-            <div v-for="(sec, idx) in article.sections" :key="idx" class="detail-section">
-              <h3>{{ locale === "zh" ? sec.title : sec.titleEn }}</h3>
-              <p>{{ locale === "zh" ? sec.body : sec.bodyEn }}</p>
-            </div>
+          <p v-if="article.body && !(locale === 'en' ? article.detailMarkdownEn || article.detailMarkdown : article.detailMarkdown).trim()"
+            class="prose muted">{{ article.body }}</p>
+          <div class="detail-sections">
+            <DetailMarkdown v-if="(locale === 'en' ? article.detailMarkdownEn || article.detailMarkdown : article.detailMarkdown).trim()"
+              :source="locale === 'en' ? article.detailMarkdownEn || article.detailMarkdown : article.detailMarkdown" />
+            <template v-else-if="article.sections && article.sections.length">
+              <div v-for="(sec, idx) in article.sections" :key="idx" class="detail-section">
+                <h3>{{ locale === "zh" ? sec.title : sec.titleEn }}</h3>
+                <p>{{ locale === "zh" ? sec.body : sec.bodyEn }}</p>
+              </div>
+            </template>
           </div>
           <NuxtLink class="button" :to="`/${locale}/articles`">{{ locale === "zh" ? "返回列表" : "Back to articles" }} ←
           </NuxtLink>
@@ -611,23 +648,31 @@ function reset() {
 
       <!-- ========== 关于页 ========== -->
       <section v-else-if="view.type === 'about'" class="section container">
+        <!-- 第一块：图片 + 标题 + 企业介绍 -->
         <div class="about-panel">
           <div class="about-visual">
-            <img :src="aboutPageImageUrl" :alt="t.companyTitle" /><span>MATERIALS<br />& APPLICATIONS</span>
+            <img :src="aboutPageImageUrl" :alt="t.companyTitle" />
           </div>
           <div>
             <p class="eyebrow">OUR APPROACH</p>
             <h2>{{ t.companyTitle }}</h2>
-            <p class="prose muted about-intro">{{ companyIntro }}</p>
+            <DetailMarkdown v-if="siteCompanyIntro" :source="siteCompanyIntro" class="prose muted about-intro" />
+            <p v-else class="prose muted about-intro">{{ companyIntro }}</p>
           </div>
         </div>
-        <div class="about-body">
-          <p v-for="(item, i) in t.advantages" :key="item" class="prose">
-            <strong>{{ item }}：</strong>{{ t.advantageText[i] }}
-          </p>
-          <p class="prose">
-            <strong>{{ locale === "en" ? "Service philosophy" : "服务理念" }}：</strong>{{ t.servicePhilosophy }}
-          </p>
+        <!-- 第二块：图片 + 优势文字（仅未设置 Markdown 企业介绍时显示） -->
+        <div v-if="!siteCompanyIntro" class="about-panel">
+          <div class="about-visual">
+            <img :src="aboutHomeImageUrl" :alt="t.companyTitle" /><span>MATERIALS<br />& APPLICATIONS</span>
+          </div>
+          <div class="about-body">
+            <p v-for="(item, i) in t.advantages" :key="item" class="prose">
+              <strong>{{ item }}：</strong>{{ t.advantageText[i] }}
+            </p>
+            <p class="prose">
+              <strong>{{ locale === "en" ? "Service philosophy" : "服务理念" }}：</strong>{{ t.servicePhilosophy }}
+            </p>
+          </div>
         </div>
       </section>
 

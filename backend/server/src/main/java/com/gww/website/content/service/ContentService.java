@@ -81,12 +81,16 @@ public class ContentService {
     // 旧客户端未传新字段时保留正文；传空字符串才主动清除。
     String detailMarkdown = dto.detailMarkdown() == null && existing != null
         ? existing.getDetailMarkdown() : markdown.normalize(dto.detailMarkdown());
+    String detailMarkdownEn = dto.detailMarkdownEn() == null && existing != null
+        ? existing.getDetailMarkdownEn() : markdown.normalize(dto.detailMarkdownEn());
     var row =
         new ContentRecord(
             id == null ? UUID.randomUUID().toString() : id,
             kind,
             name.trim(),
-            article ? existingEnglishName(id) : Optional.ofNullable(dto.nameEn()).orElse(""),
+            article
+                ? Optional.ofNullable(dto.nameEn()).orElse(existing != null ? existing.getNameEn() : "")
+                : Optional.ofNullable(dto.nameEn()).orElse(""),
             Optional.ofNullable(dto.category()).orElse(""),
             Optional.ofNullable(dto.brand()).orElse(""),
             dto.status(),
@@ -94,7 +98,8 @@ public class ContentService {
             Optional.ofNullable(dto.descriptionEn()).orElse(""),
             dto.imageId(),
             toSectionsJson(dto.sections()),
-            detailMarkdown);
+            detailMarkdown,
+            detailMarkdownEn);
     if (id == null) mapper.insert(row);
     else if (mapper.update(row) == 0) throw new BusinessException(HttpStatus.NOT_FOUND, "内容不存在");
     // 图片变更时清理旧图（无引用则删除，失败不影响主操作）
@@ -136,12 +141,6 @@ public class ContentService {
       throw new BusinessException(HttpStatus.BAD_REQUEST, "内容类型不支持");
   }
 
-  /** 共用表保留历史英文名称，但文章接口不再编辑或展示它。 */
-  private String existingEnglishName(String id) {
-    var existing = id == null ? null : mapper.find(id, "articles");
-    return existing == null ? "" : existing.getNameEn();
-  }
-
   private ContentVo vo(ContentRecord r) {
     boolean article = "articles".equals(r.getKind());
     return new ContentVo(
@@ -158,7 +157,8 @@ public class ContentService {
         r.getImageId(),
         media.publishedUrl(r.getImageId()),
         fromSectionsJson(r.getSections()),
-        r.getDetailMarkdown());
+        r.getDetailMarkdown(),
+        r.getDetailMarkdownEn());
   }
 
   private String toSectionsJson(List<ContentRequest.SectionItem> sections) {

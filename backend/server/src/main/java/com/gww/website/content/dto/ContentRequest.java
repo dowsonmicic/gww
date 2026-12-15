@@ -17,7 +17,9 @@ public record ContentRequest(
     @Schema(description = "产品详情结构化分段，可选")
     java.util.List<SectionItem> sections,
     @Schema(description = "各语言共用的 Markdown 详情，最多20万字符；空字符串清除，省略保留原值")
-    @Size(max = 200000) String detailMarkdown) {
+    @Size(max = 200000) String detailMarkdown,
+    @Schema(description = "英文 Markdown 详情，选填，最多20万字符；空字符串清除，省略保留原值；为空时英文页回退使用 detailMarkdown")
+    @Size(max = 200000) String detailMarkdownEn) {
 
   @Schema(description = "一段：中/英标题 + 中/英正文")
   public record SectionItem(

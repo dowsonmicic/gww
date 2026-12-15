@@ -21,4 +21,6 @@ public class ContentRecord {
   private String sections;
   /** 各语言共用的 Markdown 详情正文，不保存上传文件路径。 */
   private String detailMarkdown;
+  /** 英文 Markdown 详情正文，选填；为空时英文页回退使用 detailMarkdown。 */
+  private String detailMarkdownEn;
 }
